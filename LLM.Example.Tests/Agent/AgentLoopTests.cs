@@ -22,8 +22,8 @@ public class AgentLoopTests
 
     private async Task<ChatResponse> RunAsync(params ChatResponse[] script)
     {
-        var scripted = new ScriptedChatClient(script);
-        using var client = new ChatClientBuilder(scripted).UseFunctionInvocation().Build();
+        var fake = new FakeChatClient(script);
+        using var client = new ChatClientBuilder(fake).UseFunctionInvocation().Build();
         return await client.GetResponseAsync([new ChatMessage(ChatRole.User, "cancel APT-1")], new ChatOptions { Tools = _tools.Create() });
     }
 
@@ -31,8 +31,8 @@ public class AgentLoopTests
     public async Task A_model_that_tries_to_cancel_only_creates_a_proposal()
     {
         var response = await RunAsync(
-            ScriptedChatClient.ToolCall("propose_cancellation", new() { ["appointmentId"] = "APT-1" }),
-            ScriptedChatClient.Text("Please press Confirm."));
+            FakeChatClient.ToolCall("propose_cancellation", new() { ["appointmentId"] = "APT-1" }),
+            FakeChatClient.Text("Please press Confirm."));
 
         Assert.Equal("Please press Confirm.", response.Text);
         Assert.Single(_tools.Proposals);
@@ -43,15 +43,15 @@ public class AgentLoopTests
     public async Task Only_confirming_the_proposal_cancels()
     {
         await RunAsync(
-            ScriptedChatClient.ToolCall("propose_cancellation", new() { ["appointmentId"] = "APT-1" }),
-            ScriptedChatClient.Text("Please press Confirm."));
+            FakeChatClient.ToolCall("propose_cancellation", new() { ["appointmentId"] = "APT-1" }),
+            FakeChatClient.Text("Please press Confirm."));
         var proposal = _tools.Proposals.Single();
         var executor = new ProposalExecutor(_studio.Appointments, _studio.Contacts);
 
         Assert.True(_store.TryTake(proposal.Id, out var taken));
         var confirmed = executor.Execute(taken);
 
-        Assert.IsType<CancelResult.Cancelled>(confirmed.Cancellation);
+        Assert.Equal(CancelOutcome.Cancelled, confirmed.Cancellation!.Result);
         Assert.Null(_studio.Appointments.FindBooked("APT-1"));
         Assert.False(_store.TryTake(proposal.Id, out _));
     }
@@ -60,8 +60,8 @@ public class AgentLoopTests
     public async Task A_model_that_invents_a_tool_gets_an_error_not_a_side_effect()
     {
         var response = await RunAsync(
-            ScriptedChatClient.ToolCall("cancel_appointment", new() { ["appointmentId"] = "APT-1" }),
-            ScriptedChatClient.Text("Sorry."));
+            FakeChatClient.ToolCall("cancel_appointment", new() { ["appointmentId"] = "APT-1" }),
+            FakeChatClient.Text("Sorry."));
 
         Assert.Equal("Sorry.", response.Text);
         Assert.NotNull(_studio.Appointments.FindBooked("APT-1"));

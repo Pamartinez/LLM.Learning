@@ -4,37 +4,43 @@ namespace LLM.Example.Agent;
 
 public sealed class ProposalExecutor(AppointmentService appointments, ContactService contacts)
 {
-    public ConfirmResponse Execute(Proposal proposal) => proposal switch
+    public ConfirmResponse Execute(Proposal proposal)
     {
-        CancelProposal cancel => ExecuteCancel(cancel),
-        ContactProposal contact => ExecuteContact(contact),
-        _ => throw new InvalidOperationException($"Unhandled proposal {proposal.GetType().Name}.")
-    };
-
-    private ConfirmResponse ExecuteCancel(CancelProposal proposal)
-    {
-        var result = appointments.Cancel(proposal.Appointment.AppointmentId);
-        var summary = result switch
+        if (proposal.Kind == ProposalKind.Cancel)
         {
-            CancelResult.Cancelled => $"Cancelled {proposal.Appointment.AppointmentId}. The slot is now free.",
-            CancelResult.AlreadyCancelled => $"{proposal.Appointment.AppointmentId} was already cancelled.",
-            CancelResult.NotFound => $"{proposal.Appointment.AppointmentId} no longer exists.",
-            _ => $"{proposal.Appointment.AppointmentId} cannot be cancelled."
+            return Cancel(proposal);
+        }
+
+        return Contact(proposal);
+    }
+
+    private ConfirmResponse Cancel(Proposal proposal)
+    {
+        var id = proposal.Appointment!.AppointmentId;
+        var result = appointments.Cancel(id);
+
+        var summary = result.Result switch
+        {
+            CancelOutcome.Cancelled => $"Cancelled {id}. The slot is now free.",
+            CancelOutcome.AlreadyCancelled => $"{id} was already cancelled.",
+            CancelOutcome.NotFound => $"{id} no longer exists.",
+            _ => $"{id} cannot be cancelled."
         };
+
         return new ConfirmResponse(summary, result, null);
     }
 
-    private ConfirmResponse ExecuteContact(ContactProposal proposal)
+    private ConfirmResponse Contact(Proposal proposal)
     {
-        var texts = proposal.Messages.ToDictionary(m => m.CandidateId, m => m.Text);
-        var outcome = contacts.Contact(proposal.SlotAppointmentId, [.. texts.Keys], texts);
+        var texts = proposal.Messages!.ToDictionary(m => m.CandidateId, m => m.Text);
+        var outcome = contacts.Contact(proposal.SlotAppointmentId!, [.. texts.Keys], texts);
 
-        return outcome switch
+        if (!outcome.SlotIsFree)
         {
-            ContactOutcome.Processed processed => new ConfirmResponse(
-                $"Sent {processed.Results.Count(r => r.Status == ContactStatus.Sent)} of {processed.Results.Count} message(s).", null, processed.Results),
-            ContactOutcome.SlotNotFreed => new ConfirmResponse($"{proposal.SlotAppointmentId} is not a cancelled slot, so nothing was sent.", null, []),
-            _ => throw new InvalidOperationException($"Unhandled contact outcome {outcome.GetType().Name}.")
-        };
+            return new ConfirmResponse($"{proposal.SlotAppointmentId} is not a cancelled slot, so nothing was sent.", null, []);
+        }
+
+        var sent = outcome.Results.Count(r => r.Status == ContactStatus.Sent);
+        return new ConfirmResponse($"Sent {sent} of {outcome.Results.Count} message(s).", null, outcome.Results);
     }
 }

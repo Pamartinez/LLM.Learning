@@ -26,15 +26,18 @@ public class AppointmentsController(AppointmentService appointmentService) : Con
     public ActionResult<CancelResult> Cancel(string id)
     {
         var result = appointmentService.Cancel(id);
-        var statusCode = result switch
-        {
-            CancelResult.Cancelled => StatusCodes.Status200OK,
-            CancelResult.NotFound => StatusCodes.Status404NotFound,
-            _ => StatusCodes.Status409Conflict
-        };
 
-        // Declaring the base type keeps the "result" discriminator in the JSON.
-        return new ObjectResult(result) { StatusCode = statusCode, DeclaredType = typeof(CancelResult) };
+        if (result.Result == CancelOutcome.Cancelled)
+        {
+            return result;
+        }
+
+        if (result.Result == CancelOutcome.NotFound)
+        {
+            return StatusCode(StatusCodes.Status404NotFound, result);
+        }
+
+        return StatusCode(StatusCodes.Status409Conflict, result);
     }
 
     [HttpGet("{id}/candidates")]

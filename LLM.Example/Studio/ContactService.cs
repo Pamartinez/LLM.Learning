@@ -12,7 +12,7 @@ public sealed class ContactService(StudioRepository repository, AppointmentServi
         var slot = repository.FindAppointment(slotAppointmentId);
         if (slot?.Status != AppointmentStatus.Cancelled)
         {
-            return new ContactOutcome.SlotNotFreed(slotAppointmentId);
+            return new ContactOutcome(slotAppointmentId, false, []);
         }
 
         var artistName = repository.Artists.First(a => a.Id == slot.ArtistId).Name;
@@ -25,7 +25,7 @@ public sealed class ContactService(StudioRepository repository, AppointmentServi
                 : new ContactResult(id, id, ContactStatus.NotACandidate, "Not a candidate for this slot, so no message was sent."))
             .ToList();
 
-        return new ContactOutcome.Processed(results);
+        return new ContactOutcome(slotAppointmentId, true, results);
     }
 
     private bool MarkContacted(string slotId, string candidateId)

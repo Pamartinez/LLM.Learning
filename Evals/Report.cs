@@ -1,16 +1,15 @@
 using System.Text;
 
-namespace LLM.Example.Evals.Core;
+namespace LLM.Example.Evals;
 
-internal static class ConsoleReport
+public static class Report
 {
     public static void Print(EvalResult result)
     {
-        var color = result.Passed ? ConsoleColor.Green : ConsoleColor.Red;
-        Console.ForegroundColor = color;
+        Console.ForegroundColor = result.Passed ? ConsoleColor.Green : ConsoleColor.Red;
         Console.Write(result.Passed ? "  PASS " : "  FAIL ");
         Console.ResetColor();
-        Console.WriteLine($"{result.Case}: {result.Detail}");
+        Console.WriteLine($"{result.Name}: {result.Detail}");
     }
 
     public static void PrintSuite(SuiteResult suite)
@@ -19,14 +18,14 @@ internal static class ConsoleReport
         Console.WriteLine();
     }
 
-    public static string ToMarkdown(EvalContext context, IReadOnlyList<SuiteResult> suites)
+    public static string ToMarkdown(EvalContext context, List<SuiteResult> suites)
     {
         var text = new StringBuilder();
         text.AppendLine($"# Eval report {DateTime.Now:yyyy-MM-dd HH:mm}");
         text.AppendLine();
         text.AppendLine($"- Model under test: {context.Settings.Provider} / {context.Settings.Model}");
         text.AppendLine($"- Embeddings: {context.Settings.EmbeddingModel}");
-        text.AppendLine($"- Judge: {context.JudgeSettings.Provider} / {context.JudgeSettings.Model}{(context.JudgeIsSameModel ? " (same model: it grades itself)" : string.Empty)}");
+        text.AppendLine($"- Judge: {context.JudgeSettings.Provider} / {context.JudgeSettings.Model}" + (context.JudgeIsSameModel ? " (same model: it grades itself)" : ""));
         text.AppendLine();
         text.AppendLine("| Suite | Passed | Notes |");
         text.AppendLine("|---|---|---|");
@@ -42,7 +41,8 @@ internal static class ConsoleReport
             text.AppendLine();
             foreach (var result in suite.Cases)
             {
-                text.AppendLine($"- {(result.Passed ? "PASS" : "**FAIL**")} {result.Case}: {result.Detail.Replace("|", "/")}");
+                var mark = result.Passed ? "PASS" : "**FAIL**";
+                text.AppendLine($"- {mark} {result.Name}: {result.Detail.Replace("|", "/")}");
             }
         }
 

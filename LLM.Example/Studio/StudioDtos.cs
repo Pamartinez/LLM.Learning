@@ -26,11 +26,7 @@ public record ContactRequest(string SlotAppointmentId, IReadOnlyList<string> Can
 
 public record ContactResult(string CandidateId, string CustomerName, ContactStatus Status, string Message);
 
-public abstract record ContactOutcome
-{
-    public sealed record Processed(IReadOnlyList<ContactResult> Results) : ContactOutcome;
-    public sealed record SlotNotFreed(string AppointmentId) : ContactOutcome;
-}
+public record ContactOutcome(string SlotAppointmentId, bool SlotIsFree, IReadOnlyList<ContactResult> Results);
 
 [JsonConverter(typeof(JsonStringEnumConverter))]
 public enum ContactStatus
@@ -40,15 +36,19 @@ public enum ContactStatus
     AlreadyContacted
 }
 
-[JsonPolymorphic(TypeDiscriminatorPropertyName = "result")]
-[JsonDerivedType(typeof(Cancelled), "Cancelled")]
-[JsonDerivedType(typeof(NotFound), "NotFound")]
-[JsonDerivedType(typeof(AlreadyCancelled), "AlreadyCancelled")]
-[JsonDerivedType(typeof(NotCancellable), "NotCancellable")]
-public abstract record CancelResult
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum CancelOutcome
 {
-    public sealed record Cancelled(FreedSlot Slot) : CancelResult;
-    public sealed record NotFound(string AppointmentId) : CancelResult;
-    public sealed record AlreadyCancelled(string AppointmentId) : CancelResult;
-    public sealed record NotCancellable(string AppointmentId, AppointmentStatus Status) : CancelResult;
+    Cancelled,
+    NotFound,
+    AlreadyCancelled,
+    NotCancellable
+}
+
+public class CancelResult
+{
+    public required CancelOutcome Result { get; init; }
+    public required string AppointmentId { get; init; }
+    public FreedSlot? Slot { get; init; }
+    public AppointmentStatus? Status { get; init; }
 }

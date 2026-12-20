@@ -54,21 +54,21 @@ public sealed class StudioRepository
             var index = _appointments.FindIndex(a => a.Id == appointmentId);
             if (index < 0)
             {
-                return new CancelResult.NotFound(appointmentId);
+                return new CancelResult { Result = CancelOutcome.NotFound, AppointmentId = appointmentId };
             }
 
             var appointment = _appointments[index];
             if (appointment.Status == AppointmentStatus.Cancelled)
             {
-                return new CancelResult.AlreadyCancelled(appointmentId);
+                return new CancelResult { Result = CancelOutcome.AlreadyCancelled, AppointmentId = appointmentId };
             }
             if (appointment.Status != AppointmentStatus.Booked)
             {
-                return new CancelResult.NotCancellable(appointmentId, appointment.Status);
+                return new CancelResult { Result = CancelOutcome.NotCancellable, AppointmentId = appointmentId, Status = appointment.Status };
             }
 
             _appointments[index] = appointment with { Status = AppointmentStatus.Cancelled };
-            return new CancelResult.Cancelled(toSlot(appointment));
+            return new CancelResult { Result = CancelOutcome.Cancelled, AppointmentId = appointmentId, Slot = toSlot(appointment) };
         }
     }
 

@@ -40,7 +40,7 @@ public class AgentToolsTests
     {
         await CallAsync("propose_cancellation", new() { ["appointmentId"] = "APT-1" });
 
-        Assert.IsType<CancelProposal>(Assert.Single(_tools.Proposals));
+        Assert.Equal(ProposalKind.Cancel, Assert.Single(_tools.Proposals).Kind);
         Assert.NotNull(_studio.Appointments.FindBooked("APT-1"));
     }
 
@@ -113,9 +113,10 @@ public class AgentToolsTests
 
         await CallAsync("propose_contacts", new() { ["slotAppointmentId"] = "APT-1", ["messages"] = drafts });
 
-        var proposal = Assert.IsType<ContactProposal>(Assert.Single(_tools.Proposals));
-        Assert.Equal("Sofia Reyes", Assert.Single(proposal.Messages).CustomerName);
-        var again = Assert.IsType<ContactOutcome.Processed>(_studio.Contacts.Contact("APT-1", ["APT-3"]));
+        var proposal = Assert.Single(_tools.Proposals);
+        Assert.Equal(ProposalKind.Contact, proposal.Kind);
+        Assert.Equal("Sofia Reyes", Assert.Single(proposal.Messages!).CustomerName);
+        var again = _studio.Contacts.Contact("APT-1", ["APT-3"]);
         Assert.Equal(ContactStatus.Sent, Assert.Single(again.Results).Status);
     }
 

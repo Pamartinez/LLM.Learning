@@ -12,7 +12,8 @@ public class ContactServiceTests
     {
         var outcome = _studio.Contacts.Contact("APT-1", ["APT-3"]);
 
-        Assert.IsType<ContactOutcome.SlotNotFreed>(outcome);
+        Assert.False(outcome.SlotIsFree);
+        Assert.Empty(outcome.Results);
     }
 
     [Fact]
@@ -20,7 +21,7 @@ public class ContactServiceTests
     {
         _studio.Appointments.Cancel("APT-1");
 
-        var processed = Assert.IsType<ContactOutcome.Processed>(_studio.Contacts.Contact("APT-1", ["APT-3", "APT-2"]));
+        var processed = _studio.Contacts.Contact("APT-1", ["APT-3", "APT-2"]);
 
         Assert.Equal(ContactStatus.Sent, processed.Results.Single(r => r.CandidateId == "APT-3").Status);
         Assert.Equal(ContactStatus.NotACandidate, processed.Results.Single(r => r.CandidateId == "APT-2").Status);
@@ -32,7 +33,7 @@ public class ContactServiceTests
         _studio.Appointments.Cancel("APT-1");
         _studio.Contacts.Contact("APT-1", ["APT-3"]);
 
-        var second = Assert.IsType<ContactOutcome.Processed>(_studio.Contacts.Contact("APT-1", ["APT-3"]));
+        var second = _studio.Contacts.Contact("APT-1", ["APT-3"]);
 
         Assert.Equal(ContactStatus.AlreadyContacted, Assert.Single(second.Results).Status);
     }
@@ -43,7 +44,7 @@ public class ContactServiceTests
         _studio.Appointments.Cancel("APT-1");
         var messages = new Dictionary<string, string> { ["APT-3"] = "Custom text" };
 
-        var processed = Assert.IsType<ContactOutcome.Processed>(_studio.Contacts.Contact("APT-1", ["APT-3"], messages));
+        var processed = _studio.Contacts.Contact("APT-1", ["APT-3"], messages);
 
         Assert.Equal("Custom text", Assert.Single(processed.Results).Message);
     }
@@ -53,7 +54,7 @@ public class ContactServiceTests
     {
         _studio.Appointments.Cancel("APT-1");
 
-        var processed = Assert.IsType<ContactOutcome.Processed>(_studio.Contacts.Contact("APT-1", ["APT-3", "APT-3"]));
+        var processed = _studio.Contacts.Contact("APT-1", ["APT-3", "APT-3"]);
 
         Assert.Single(processed.Results);
     }

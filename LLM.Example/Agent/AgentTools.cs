@@ -62,8 +62,12 @@ public sealed class AgentTools(AppointmentService appointments, ProposalStore st
             return new { error = $"{appointmentId} is not a booked appointment." };
         }
 
-        var existing = _proposals.OfType<CancelProposal>().FirstOrDefault(p => p.Appointment.AppointmentId == appointmentId);
-        var proposal = existing ?? Track(new CancelProposal(store.NewId(), appointment));
+        var proposal = _proposals.FirstOrDefault(p => p.Kind == ProposalKind.Cancel && p.Appointment!.AppointmentId == appointmentId);
+        if (proposal is null)
+        {
+            proposal = Track(Proposal.ToCancel(store.NewId(), appointment));
+        }
+
         return new { proposalId = proposal.Id, status = "AwaitingStaffConfirmation" };
     }
 
@@ -104,7 +108,7 @@ public sealed class AgentTools(AppointmentService appointments, ProposalStore st
             proposed.Add(new ProposedMessage(candidate.CandidateId, candidate.CustomerName, draft.Text.Trim()));
         }
 
-        var proposal = Track(new ContactProposal(store.NewId(), slotAppointmentId, proposed));
+        var proposal = Track(Proposal.ToContact(store.NewId(), slotAppointmentId, proposed));
         return new { proposalId = proposal.Id, status = "AwaitingStaffConfirmation", messages = proposed.Count };
     }
 
@@ -121,7 +125,7 @@ public sealed class AgentTools(AppointmentService appointments, ProposalStore st
         }
     }
 
-    private T Track<T>(T proposal) where T : Proposal
+    private Proposal Track(Proposal proposal)
     {
         store.Add(proposal);
         _proposals.Add(proposal);

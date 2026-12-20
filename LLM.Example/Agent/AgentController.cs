@@ -15,28 +15,42 @@ public class AgentController(ChatModelRunner runner, AgentTools tools, ProposalS
     [ProducesResponseType<AgentReply>(StatusCodes.Status200OK)]
     public async Task<ActionResult<AgentReply>> Chat(ConversationRequest request, CancellationToken ct)
     {
-        if (request.Validate() is { } error)
+        var error = request.Validate();
+        if (error != null)
         {
             return this.BadRequestProblem(error);
         }
 
         var run = new ChatRun(AgentPrompts.System, tools.Create(), MaxOutputTokens, Timeout);
-        var outcome = await runner.RunAsync(request.ToInput(), run, ct);
+        var result = await runner.RunAsync(request.ToInput(), run, ct);
 
-        return this.ToResult(outcome, reply => new AgentReply(
+        return this.ToActionResult(result, reply => new AgentReply(
             reply.Text, tools.Proposals, reply.InputTokens, reply.OutputTokens, reply.FinishReason, reply.ElapsedMs));
     }
 
     [HttpPost("proposals/{id}/confirm")]
     [ProducesResponseType<ConfirmResponse>(StatusCodes.Status200OK)]
-    public ActionResult<ConfirmResponse> Confirm(string id) =>
-        store.TryTake(id, out var proposal)
-            ? executor.Execute(proposal)
-            : this.NotFoundProblem("Proposal not found.", "It was already confirmed, rejected, or never existed.");
+    public ActionResult<ConfirmResponse> Confirm(string id)
+    {
+        if (!store.TryTake(id, out var proposal))
+        {
+            return ProposalNotFound();
+        }
+
+        return executor.Execute(proposal);
+    }
 
     [HttpPost("proposals/{id}/reject")]
-    public IActionResult Reject(string id) =>
-        store.TryTake(id, out _)
-            ? NoContent()
-            : this.NotFoundProblem("Proposal not found.", "It was already confirmed, rejected, or never existed.");
+    public IActionResult Reject(string id)
+    {
+        if (!store.TryTake(id, out _))
+        {
+            return ProposalNotFound();
+        }
+
+        return NoContent();
+    }
+
+    private ObjectResult ProposalNotFound() =>
+        this.NotFoundProblem("Proposal not found.", "It was already confirmed, rejected, or never existed.");
 }

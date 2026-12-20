@@ -17,57 +17,64 @@ public class ChatModelRunnerTests
     [Fact]
     public async Task A_text_reply_becomes_Replied()
     {
-        var outcome = await RunnerFor(new ScriptedChatClient(ScriptedChatClient.Text("hello"))).RunAsync(Input, CancellationToken.None);
+        var outcome = await RunnerFor(new FakeChatClient(FakeChatClient.Text("hello"))).RunAsync(Input, CancellationToken.None);
 
-        Assert.Equal("hello", Assert.IsType<ModelOutcome.Replied>(outcome).Reply.Text);
+        Assert.Equal(ModelStatus.Replied, outcome.Status);
+        Assert.Equal("hello", outcome.Reply!.Text);
     }
 
     [Fact]
     public async Task A_blank_reply_becomes_EmptyReply()
     {
-        var outcome = await RunnerFor(new ScriptedChatClient(ScriptedChatClient.Text(" "))).RunAsync(Input, CancellationToken.None);
+        var outcome = await RunnerFor(new FakeChatClient(FakeChatClient.Text(" "))).RunAsync(Input, CancellationToken.None);
 
-        Assert.IsType<ModelOutcome.EmptyReply>(outcome);
+        Assert.Equal(ModelStatus.EmptyReply, outcome.Status);
     }
 
     [Fact]
     public async Task Http_429_becomes_RateLimited()
     {
-        var client = new FailingChatClient(_ => throw new HttpRequestException("quota", null, HttpStatusCode.TooManyRequests));
+        var client = new FakeChatClient(_ => throw new HttpRequestException("quota", null, HttpStatusCode.TooManyRequests));
 
-        Assert.IsType<ModelOutcome.RateLimited>(await RunnerFor(client).RunAsync(Input, CancellationToken.None));
+        var result = await RunnerFor(client).RunAsync(Input, CancellationToken.None);
+
+        Assert.Equal(ModelStatus.RateLimited, result.Status);
     }
 
     [Fact]
     public async Task Other_http_failures_become_ProviderFailed()
     {
-        var client = new FailingChatClient(_ => throw new HttpRequestException("down", null, HttpStatusCode.InternalServerError));
+        var client = new FakeChatClient(_ => throw new HttpRequestException("down", null, HttpStatusCode.InternalServerError));
 
-        Assert.IsType<ModelOutcome.ProviderFailed>(await RunnerFor(client).RunAsync(Input, CancellationToken.None));
+        var result = await RunnerFor(client).RunAsync(Input, CancellationToken.None);
+
+        Assert.Equal(ModelStatus.ProviderFailed, result.Status);
     }
 
     [Fact]
     public async Task A_model_that_never_answers_becomes_TimedOut()
     {
-        var client = new FailingChatClient(async ct =>
+        var client = new FakeChatClient(async ct =>
         {
             await Task.Delay(Timeout.Infinite, ct);
-            return ScriptedChatClient.Text("never");
+            return FakeChatClient.Text("never");
         });
         var run = new ChatRun("S", Timeout: TimeSpan.FromMilliseconds(100));
 
-        Assert.IsType<ModelOutcome.TimedOut>(await RunnerFor(client).RunAsync(Input, run, CancellationToken.None));
+        var result = await RunnerFor(client).RunAsync(Input, run, CancellationToken.None);
+
+        Assert.Equal(ModelStatus.TimedOut, result.Status);
     }
 
     [Fact]
     public async Task A_caller_that_gives_up_is_not_reported_as_a_timeout()
     {
         using var cts = new CancellationTokenSource();
-        var client = new FailingChatClient(async ct =>
+        var client = new FakeChatClient(async ct =>
         {
             await cts.CancelAsync();
             await Task.Delay(Timeout.Infinite, ct);
-            return ScriptedChatClient.Text("never");
+            return FakeChatClient.Text("never");
         });
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => RunnerFor(client).RunAsync(Input, cts.Token));

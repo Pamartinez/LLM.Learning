@@ -10,23 +10,27 @@ internal static class ChatOptionsFactory
     private const float MaxTemperature = 2f;
     private const int MaxOutputTokens = 500;
 
-    public static ChatOptions Create(AiProvider provider, float? temperature, IList<AITool>? tools = null, int maxOutputTokens = MaxOutputTokens) => new()
+    public static ChatOptions Create(AiProvider provider, float? temperature, IList<AITool>? tools = null, int maxOutputTokens = MaxOutputTokens)
     {
-        Tools = tools,
-        Temperature = float.Clamp(temperature ?? DefaultTemperature, 0f, MaxTemperature),
-        MaxOutputTokens = maxOutputTokens,
-        RawRepresentationFactory = RawRequestFor(provider)
-    };
+        var options = new ChatOptions
+        {
+            Tools = tools,
+            Temperature = float.Clamp(temperature ?? DefaultTemperature, 0f, MaxTemperature),
+            MaxOutputTokens = maxOutputTokens
+        };
 
-    private static Func<IChatClient, object>? RawRequestFor(AiProvider provider) => provider switch
-    {
-        AiProvider.Gemini => _ => LowThinking(),
-        AiProvider.Ollama => _ => new OllamaSharp.Models.Chat.ChatRequest { Think = false },
-        _ => null
-    };
+        if (provider == AiProvider.Gemini)
+        {
+            options.RawRepresentationFactory = _ => new GenerateContentConfig
+            {
+                ThinkingConfig = new ThinkingConfig { ThinkingLevel = ThinkingLevel.Low }
+            };
+        }
+        else if (provider == AiProvider.Ollama)
+        {
+            options.RawRepresentationFactory = _ => new OllamaSharp.Models.Chat.ChatRequest { Think = false };
+        }
 
-    private static GenerateContentConfig LowThinking() => new()
-    {
-        ThinkingConfig = new ThinkingConfig { ThinkingLevel = ThinkingLevel.Low }
-    };
+        return options;
+    }
 }

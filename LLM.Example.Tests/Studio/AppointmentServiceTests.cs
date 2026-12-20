@@ -45,9 +45,9 @@ public class AppointmentServiceTests
     [Fact]
     public void Cancel_reports_each_outcome()
     {
-        Assert.IsType<CancelResult.Cancelled>(_studio.Appointments.Cancel("APT-1"));
-        Assert.IsType<CancelResult.AlreadyCancelled>(_studio.Appointments.Cancel("APT-1"));
-        Assert.IsType<CancelResult.NotFound>(_studio.Appointments.Cancel("APT-999"));
+        Assert.Equal(CancelOutcome.Cancelled, _studio.Appointments.Cancel("APT-1").Result);
+        Assert.Equal(CancelOutcome.AlreadyCancelled, _studio.Appointments.Cancel("APT-1").Result);
+        Assert.Equal(CancelOutcome.NotFound, _studio.Appointments.Cancel("APT-999").Result);
     }
 
     [Fact]

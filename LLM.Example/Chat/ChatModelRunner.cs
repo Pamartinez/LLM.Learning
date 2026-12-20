@@ -5,25 +5,33 @@ using System.Diagnostics;
 
 namespace LLM.Example.Chat;
 
-public abstract record ModelOutcome
+public enum ModelStatus
 {
-    public sealed record Replied(ChatReply Reply) : ModelOutcome;
-    public sealed record EmptyReply(string? FinishReason, long ElapsedMs) : ModelOutcome;
-    public sealed record TimedOut : ModelOutcome;
-    public sealed record RateLimited : ModelOutcome;
-    public sealed record ProviderFailed : ModelOutcome;
+    Replied,
+    EmptyReply,
+    TimedOut,
+    RateLimited,
+    ProviderFailed
 }
 
-public sealed record ChatRun(string SystemPrompt, IList<AITool>? Tools = null, int MaxOutputTokens = 500, TimeSpan? Timeout = null);
+public class ModelResult
+{
+    public required ModelStatus Status { get; init; }
+    public ChatReply? Reply { get; init; }
+    public string? FinishReason { get; init; }
+    public long ElapsedMs { get; init; }
+}
+
+public record ChatRun(string SystemPrompt, IList<AITool>? Tools = null, int MaxOutputTokens = 500, TimeSpan? Timeout = null);
 
 public sealed class ChatModelRunner(IChatClient chatClient, AiSettings settings, ILogger<ChatModelRunner> logger)
 {
     public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
 
-    public Task<ModelOutcome> RunAsync(ChatInput input, CancellationToken ct) =>
+    public Task<ModelResult> RunAsync(ChatInput input, CancellationToken ct) =>
         RunAsync(input, new ChatRun(ChatPrompts.System), ct);
 
-    public async Task<ModelOutcome> RunAsync(ChatInput input, ChatRun run, CancellationToken ct)
+    public async Task<ModelResult> RunAsync(ChatInput input, ChatRun run, CancellationToken ct)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(run.Timeout ?? Timeout);
@@ -39,28 +47,27 @@ public sealed class ChatModelRunner(IChatClient chatClient, AiSettings settings,
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            return new ModelOutcome.TimedOut();
+            return new ModelResult { Status = ModelStatus.TimedOut };
         }
         catch (Exception ex) when (ProviderErrors.IsRateLimited(ex))
         {
-            return new ModelOutcome.RateLimited();
+            return new ModelResult { Status = ModelStatus.RateLimited };
         }
         catch (Exception ex) when (ProviderErrors.IsProviderFailure(ex))
         {
             logger.LogError(ex, "The AI provider returned an error.");
-            return new ModelOutcome.ProviderFailed();
+            return new ModelResult { Status = ModelStatus.ProviderFailed };
         }
 
-        return ToOutcome(response, stopwatch.ElapsedMilliseconds);
-    }
+        var elapsedMs = stopwatch.ElapsedMilliseconds;
+        var finishReason = response.FinishReason?.ToString();
 
-    private static ModelOutcome ToOutcome(ChatResponse response, long elapsedMs) =>
-        string.IsNullOrWhiteSpace(response.Text)
-            ? new ModelOutcome.EmptyReply(response.FinishReason?.ToString(), elapsedMs)
-            : new ModelOutcome.Replied(new ChatReply(
-                response.Text,
-                response.Usage?.InputTokenCount,
-                response.Usage?.OutputTokenCount,
-                response.FinishReason?.ToString(),
-                elapsedMs));
+        if (string.IsNullOrWhiteSpace(response.Text))
+        {
+            return new ModelResult { Status = ModelStatus.EmptyReply, FinishReason = finishReason, ElapsedMs = elapsedMs };
+        }
+
+        var reply = new ChatReply(response.Text, response.Usage?.InputTokenCount, response.Usage?.OutputTokenCount, finishReason, elapsedMs);
+        return new ModelResult { Status = ModelStatus.Replied, Reply = reply, FinishReason = finishReason, ElapsedMs = elapsedMs };
+    }
 }

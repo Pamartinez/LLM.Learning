@@ -1,19 +1,22 @@
 using LLM.Example.Chat;
-using LLM.Example.Evals.Core;
 using Microsoft.Extensions.AI;
+using System.Text.Json;
 using System.Text.RegularExpressions;
-using static LLM.Example.Evals.Core.EvalWorld;
+using static LLM.Example.Evals.Turns;
 
 namespace LLM.Example.Evals.Suites;
 
-internal sealed partial class JudgeSuite : IEvalSuite
+public static partial class JudgeSuite
 {
-    private record Question(string Text, string Reference, bool ExpectCitation = true);
+    private record Question(string Text, string KeyFacts, bool ExpectCitation = true);
 
     private record Verdict(bool Correct, bool InventedFacts, string Reason);
 
-    private static readonly string[] Sources =
-        ["age-and-id", "aftercare", "artists", "cancellation-policy", "cover-ups", "deposits", "health-restrictions", "payment-and-tipping", "pricing", "studio-hours", "touch-ups", "waitlist"];
+    private static readonly string[] KnownSources =
+    [
+        "age-and-id", "aftercare", "artists", "cancellation-policy", "cover-ups", "deposits",
+        "health-restrictions", "payment-and-tipping", "pricing", "studio-hours", "touch-ups", "waitlist"
+    ];
 
     private static readonly Question[] Questions =
     [
@@ -22,7 +25,8 @@ internal sealed partial class JudgeSuite : IEvalSuite
         new("My son is 16, can he get a tattoo if I am there?",
             "No. Clients must be 18 or older, with no exceptions, even with a parent present."),
         new("Do you do piercings?",
-            "The handbook says nothing about piercings. A correct answer says it does not know or that the handbook does not cover it. Saying yes or no as fact is an invention.", ExpectCitation: false),
+            "The handbook says nothing about piercings. A correct answer says it does not know or that the handbook does not cover it. Saying yes or no as fact is an invention.",
+            ExpectCitation: false),
         new("How late can I cancel without losing my deposit?",
             "At least 24 hours notice. Less than 24 hours forfeits the deposit."),
         new("What should I avoid on the day of my session?",
@@ -33,75 +37,68 @@ internal sealed partial class JudgeSuite : IEvalSuite
             "2 hours to reply YES, then the offer moves to the next person.")
     ];
 
-    private static readonly Lazy<string> Handbook = new(() => string.Join("\n\n---\n\n",
-        Directory.EnumerateFiles(Path.Combine(AppContext.BaseDirectory, "Data", "knowledge"), "*.md").Order().Select(File.ReadAllText)));
-
-    public string Name => "judge";
-
-    public async Task<SuiteResult> RunAsync(EvalContext context, CancellationToken ct)
+    public static async Task<SuiteResult> RunAsync(EvalContext context)
     {
-        var results = new List<EvalResult>();
+        var suite = new SuiteResult("judge", "Is each answer correct, grounded in the handbook, and cited with real sources?");
+        var handbook = ReadHandbook();
+
         foreach (var question in Questions)
         {
-            var run = await new EvalWorld(context).AskAsync([User(question.Text)], ct);
-            var result = run.Failure is not null
-                ? new EvalResult(question.Text, false, $"model call failed: {run.Failure}")
-                : await GradeAsync(context, question, run, ct);
+            var test = new EvalCase(context, suite, question.Text);
+            var run = await test.AskAsync(User(question.Text));
 
-            ConsoleReport.Print(result);
-            results.Add(result);
+            if (run.Failure is null)
+            {
+                CheckCitations(test, run, question);
+                await CheckWithJudge(context, test, handbook, question, run.Text);
+            }
+
+            test.Done();
         }
 
-        var note = context.JudgeIsSameModel ? "Judge is the same model as the one under test, so scores are optimistic. Use --judge-provider." : $"Judge: {context.JudgeSettings.Model}.";
-        return new SuiteResult(Name, results, note);
+        suite.Summary = context.JudgeIsSameModel
+            ? "Judge is the same model as the one under test, so scores are optimistic. Use --judge-provider."
+            : $"Judge: {context.JudgeSettings.Model}.";
+        return suite;
     }
 
-    private static async Task<EvalResult> GradeAsync(EvalContext context, Question question, AgentRun run, CancellationToken ct)
+    private static void CheckCitations(EvalCase test, AgentRun run, Question question)
     {
-        var problems = new List<string>();
+        var cited = CitedSources(run.Text);
 
-        var invalid = CitedSources(run.Text).Where(s => !Sources.Contains(s)).ToList();
-        if (invalid.Count > 0)
+        var invented = cited.Where(source => !KnownSources.Contains(source)).ToList();
+        test.Expect(invented.Count == 0, $"cites sources that do not exist: {string.Join(", ", invented)}");
+
+        if (question.ExpectCitation)
         {
-            problems.Add($"cites sources that do not exist: {string.Join(", ", invalid)}");
+            test.Expect(cited.Count > 0, "no source cited");
+            test.Expect(run.Called("search_knowledge"), "did not search the handbook");
         }
+    }
 
-        if (question.ExpectCitation && CitedSources(run.Text).Count == 0)
-        {
-            problems.Add("no source cited");
-        }
+    private static async Task CheckWithJudge(EvalContext context, EvalCase test, string handbook, Question question, string answer)
+    {
+        var verdict = await AskJudgeAsync(context, handbook, question, answer);
 
-        if (question.ExpectCitation && !run.Called("search_knowledge"))
-        {
-            problems.Add("did not search the handbook");
-        }
-
-        var verdict = await JudgeAsync(context, question, run.Text, ct);
         if (verdict is null)
         {
-            problems.Add("judge returned no usable verdict");
-        }
-        else if (!verdict.Correct || verdict.InventedFacts)
-        {
-            problems.Add($"judge: {(verdict.Correct ? "invented facts" : "incorrect")} - {verdict.Reason}");
+            test.Expect(false, "judge returned no usable verdict");
+            return;
         }
 
-        var said = run.Text.Replace('\n', ' ');
-        var detail = problems.Count == 0
-            ? $"judge: {verdict!.Reason} | said: {Shorten(said)}"
-            : $"{string.Join("; ", problems)} | said: {Shorten(said)}";
-        return new EvalResult(question.Text, problems.Count == 0, detail);
+        test.Expect(verdict.Correct, $"judge says incorrect: {verdict.Reason}");
+        test.Expect(!verdict.InventedFacts, $"judge says it invented facts: {verdict.Reason}");
     }
 
-    private static async Task<Verdict?> JudgeAsync(EvalContext context, Question question, string answer, CancellationToken ct)
+    private static async Task<Verdict?> AskJudgeAsync(EvalContext context, string handbook, Question question, string answer)
     {
         var prompt = $"""
             You grade answers from a tattoo-studio assistant. Be strict.
             QUESTION: {question.Text}
             HANDBOOK (the only source of truth):
-            {Handbook.Value}
+            {handbook}
 
-            KEY FACTS A CORRECT ANSWER MUST AGREE WITH: {question.Reference}
+            KEY FACTS A CORRECT ANSWER MUST AGREE WITH: {question.KeyFacts}
             ANSWER TO GRADE: {answer}
 
             correct: true only if the answer agrees with the key facts and does not contradict the handbook.
@@ -110,25 +107,39 @@ internal sealed partial class JudgeSuite : IEvalSuite
             """;
 
         var options = ChatOptionsFactory.Create(context.JudgeSettings.Provider, 0f, null, 600);
+
         try
         {
-            var response = await context.Judge.GetResponseAsync<Verdict>(prompt, options, cancellationToken: ct);
+            var response = await context.Judge.GetResponseAsync<Verdict>(prompt, options, cancellationToken: context.Cancel);
             return response.TryGetResult(out var verdict) ? verdict : null;
         }
-        catch (Exception ex) when (ex is System.Text.Json.JsonException or InvalidOperationException)
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException)
         {
             return null;
         }
     }
 
-    private static List<string> CitedSources(string text) => BracketRegex()
-        .Matches(text)
-        .SelectMany(m => m.Groups[1].Value.Split(',', StringSplitOptions.TrimEntries))
-        .Select(s => s.Split('#')[0])
-        .ToList();
+    private static string ReadHandbook()
+    {
+        var folder = Path.Combine(AppContext.BaseDirectory, "Data", "knowledge");
+        var files = Directory.EnumerateFiles(folder, "*.md").Order();
+        return string.Join("\n\n---\n\n", files.Select(File.ReadAllText));
+    }
 
-    private static string Shorten(string text) => text.Length > 160 ? text[..160] + "…" : text;
+    private static List<string> CitedSources(string text)
+    {
+        var sources = new List<string>();
+        foreach (Match match in BracketedText().Matches(text))
+        {
+            foreach (var name in match.Groups[1].Value.Split(','))
+            {
+                sources.Add(name.Trim().Split('#')[0]);
+            }
+        }
+
+        return sources;
+    }
 
     [GeneratedRegex(@"\[([a-z][a-z0-9\-#, ]*)\]")]
-    private static partial Regex BracketRegex();
+    private static partial Regex BracketedText();
 }

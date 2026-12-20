@@ -111,7 +111,7 @@ Evals/       four eval suites and a report writer
 
 Check outcomes you can verify (state, tool calls) before you ask a model to grade text. Use a different model as judge: a model grading itself is too kind.
 
-**Read:** `LLM.Example.Tests/Agent/AgentLoopTests.cs` (a scripted fake model drives the real tools), then `Evals/Core/EvalWorld.cs` and `Evals/Suites/*.cs`.
+**Read:** `LLM.Example.Tests/Agent/AgentLoopTests.cs` (a scripted fake model drives the real tools), then `Evals/EvalCase.cs` and `Evals/Suites/*.cs`.
 
 **Experiments**
 1. Run `dotnet run --project Evals -- --suite tools` twice. Do the results change? Temperature is 0, so any change is real flakiness.

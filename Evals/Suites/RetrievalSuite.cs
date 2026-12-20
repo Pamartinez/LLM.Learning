@@ -1,12 +1,10 @@
-using LLM.Example.Evals.Core;
-
 namespace LLM.Example.Evals.Suites;
 
-internal sealed class RetrievalSuite : IEvalSuite
+public static class RetrievalSuite
 {
     private const int TopK = 3;
 
-    private record Question(string Text, params string[] Expected);
+    private record Question(string Text, params string[] AcceptableSources);
 
     private static readonly Question[] InScope =
     [
@@ -39,43 +37,59 @@ internal sealed class RetrievalSuite : IEvalSuite
         "Can I bring my dog to the studio?"
     ];
 
-    public string Name => "retrieval";
-
-    public async Task<SuiteResult> RunAsync(EvalContext context, CancellationToken ct)
+    public static async Task<SuiteResult> RunAsync(EvalContext context)
     {
-        var results = new List<EvalResult>();
+        var suite = new SuiteResult("retrieval", "Does the right handbook document come back?");
+
         var ranks = new List<int>();
-        var topScoresWhenCorrect = new List<float>();
+        var scoresOfCorrectFirstHits = new List<float>();
 
         foreach (var question in InScope)
         {
-            var hits = await context.Knowledge.SearchAsync(question.Text, TopK, ct);
-            var rank = hits.ToList().FindIndex(h => question.Expected.Contains(h.Source)) + 1;
+            var hits = await context.Knowledge.SearchAsync(question.Text, TopK, context.Cancel);
+
+            var rank = 0;
+            for (var i = 0; i < hits.Count; i++)
+            {
+                if (question.AcceptableSources.Contains(hits[i].Source))
+                {
+                    rank = i + 1;
+                    break;
+                }
+            }
+
             ranks.Add(rank);
             if (rank == 1)
             {
-                topScoresWhenCorrect.Add(hits[0].Score);
+                scoresOfCorrectFirstHits.Add(hits[0].Score);
             }
 
             var top = string.Join(", ", hits.Select(h => $"{h.ChunkId} {h.Score:F2}"));
-            var result = new EvalResult(question.Text, rank > 0, $"expected {string.Join("/", question.Expected)}, rank {(rank == 0 ? "miss" : rank)}; top: {top}");
-            ConsoleReport.Print(result);
-            results.Add(result);
+            var expected = string.Join("/", question.AcceptableSources);
+            var rankText = rank == 0 ? "miss" : rank.ToString();
+            AddResult(suite, question.Text, rank > 0, $"expected {expected}, rank {rankText}; top: {top}");
         }
 
-        var weakestCorrect = topScoresWhenCorrect.Count == 0 ? 1f : topScoresWhenCorrect.Min();
+        var weakestCorrectScore = scoresOfCorrectFirstHits.Count == 0 ? 1f : scoresOfCorrectFirstHits.Min();
         foreach (var question in OutOfScope)
         {
-            var top = (await context.Knowledge.SearchAsync(question, 1, ct))[0];
-            var result = new EvalResult($"[out of scope] {question}", top.Score < weakestCorrect,
-                $"top {top.ChunkId} scored {top.Score:F2}; weakest correct in-scope top-1 is {weakestCorrect:F2}");
-            ConsoleReport.Print(result);
-            results.Add(result);
+            var hits = await context.Knowledge.SearchAsync(question, 1, context.Cancel);
+            var top = hits[0];
+            AddResult(suite, $"[out of scope] {question}", top.Score < weakestCorrectScore,
+                $"top {top.ChunkId} scored {top.Score:F2}; weakest correct in-scope top-1 is {weakestCorrectScore:F2}");
         }
 
         var hitAt1 = ranks.Count(r => r == 1) / (double)ranks.Count;
         var hitAt3 = ranks.Count(r => r > 0) / (double)ranks.Count;
-        var mrr = ranks.Average(r => r == 0 ? 0 : 1.0 / r);
-        return new SuiteResult(Name, results, $"hit@1 {hitAt1:P0}, hit@{TopK} {hitAt3:P0}, MRR {mrr:F2}");
+        var meanReciprocalRank = ranks.Average(r => r == 0 ? 0 : 1.0 / r);
+        suite.Summary = $"hit@1 {hitAt1:P0}, hit@{TopK} {hitAt3:P0}, MRR {meanReciprocalRank:F2}";
+        return suite;
+    }
+
+    private static void AddResult(SuiteResult suite, string name, bool passed, string detail)
+    {
+        var result = new EvalResult(name, passed, detail);
+        suite.Cases.Add(result);
+        Report.Print(result);
     }
 }

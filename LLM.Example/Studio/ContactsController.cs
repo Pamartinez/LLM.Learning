@@ -17,13 +17,14 @@ public class ContactsController(ContactService contactService) : ControllerBase
             return this.BadRequestProblem("Pick at least one candidate.");
         }
 
-        return contactService.Contact(request.SlotAppointmentId, request.CandidateIds) switch
+        var outcome = contactService.Contact(request.SlotAppointmentId, request.CandidateIds);
+        if (!outcome.SlotIsFree)
         {
-            ContactOutcome.Processed processed => Ok(processed.Results),
-            ContactOutcome.SlotNotFreed notFreed => this.ConflictProblem(
+            return this.ConflictProblem(
                 "No freed slot to offer.",
-                $"Appointment {notFreed.AppointmentId} does not exist or is not cancelled."),
-            var other => throw new InvalidOperationException($"Unhandled contact outcome {other.GetType().Name}.")
-        };
+                $"Appointment {outcome.SlotAppointmentId} does not exist or is not cancelled.");
+        }
+
+        return Ok(outcome.Results);
     }
 }
