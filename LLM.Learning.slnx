@@ -1,0 +1,7 @@
+<Solution>
+  <Folder Name="/Evals/">
+    <Project Path="Evals/LLM.Example.Evals.csproj" />
+  </Folder>
+  <Project Path="LLM.Example.Tests/LLM.Example.Tests.csproj" />
+  <Project Path="LLM.Example/LLM.Example.csproj" />
+</Solution>
