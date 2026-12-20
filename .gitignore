@@ -1,0 +1,8 @@
+WebApplication1/
+bin/
+obj/
+.vs/
+*.user
+.cache/
+Evals/results/
+.claude/

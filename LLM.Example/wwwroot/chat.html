@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Studio assistant (AI chat)</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 720px; margin: 1.5rem auto; padding: 0 1rem; color: #1f2933; display: flex; flex-direction: column; height: calc(100vh - 3rem); }
+  header { display: flex; justify-content: space-between; align-items: center; }
+  h1 { font-size: 1.3rem; margin: 0; }
+  #log { flex: 1; overflow-y: auto; margin: 1rem 0; display: flex; flex-direction: column; gap: .6rem; }
+  .bubble { max-width: 80%; padding: .6rem .85rem; border-radius: 12px; white-space: pre-wrap; line-height: 1.4; }
+  .bubble.user { align-self: flex-end; background: #2f5d8a; color: #fff; }
+  .bubble.assistant { align-self: flex-start; background: #eef1f5; }
+  .bubble.error { align-self: center; background: #fbeae7; color: #8a2a1c; font-size: .9rem; }
+  .bubble.hint { align-self: center; background: transparent; color: #6b7785; font-size: .9rem; }
+  form { display: flex; gap: .5rem; }
+  input[type=text] { flex: 1; padding: .6rem .7rem; border: 1px solid #aab; border-radius: 8px; font-size: 1rem; }
+  button { padding: .55rem 1rem; border: 0; border-radius: 8px; background: #2f5d8a; color: #fff; cursor: pointer; }
+  button.secondary { background: #6b7785; }
+  button:disabled { opacity: .5; cursor: default; }
+  #stats { margin-top: .5rem; font-size: .8rem; color: #6b7785; min-height: 1.2em; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Studio assistant <small>(AI)</small></h1>
+  <button class="secondary" id="new-chat" type="button">New chat</button>
+</header>
+
+<div id="log"></div>
+
+<form id="chat-form">
+  <input type="text" id="input" placeholder="Type a message..." autocomplete="off" autofocus>
+  <button type="submit" id="send">Send</button>
+</form>
+<div id="stats"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const log = $('log');
+let history = [];
+
+function bubble(kind, text) {
+  const div = document.createElement('div');
+  div.className = `bubble ${kind}`;
+  div.textContent = text;
+  log.appendChild(div);
+  log.scrollTop = log.scrollHeight;
+  return div;
+}
+
+function reset() {
+  history = [];
+  log.innerHTML = '';
+  $('stats').textContent = '';
+  bubble('hint', 'New conversation. The model remembers nothing from before.');
+}
+
+function setBusy(busy) {
+  $('send').disabled = busy;
+  $('input').disabled = busy;
+  if (!busy) $('input').focus();
+}
+
+async function errorText(response) {
+  try {
+    const problem = await response.json();
+    return problem.title ?? `Error ${response.status}`;
+  } catch {
+    return `Error ${response.status}`;
+  }
+}
+
+$('chat-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const text = $('input').value.trim();
+  if (!text) return;
+
+  $('input').value = '';
+  history.push({ role: 'user', content: text });
+  bubble('user', text);
+  const waiting = bubble('assistant', '...');
+  setBusy(true);
+
+  try {
+    const response = await fetch('/api/assistant/conversation', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messages: history })
+    });
+
+    if (!response.ok) {
+      history.pop();
+      waiting.remove();
+      bubble('error', await errorText(response));
+      $('input').value = text;
+      return;
+    }
+
+    const reply = await response.json();
+    history.push({ role: 'assistant', content: reply.text });
+    waiting.textContent = reply.text;
+    $('stats').textContent =
+      `Sent ${history.length - 1} message(s) this turn · input ${reply.inputTokens} tokens · output ${reply.outputTokens} tokens · ${reply.elapsedMs} ms · finish: ${reply.finishReason}`;
+  } catch {
+    history.pop();
+    waiting.remove();
+    bubble('error', 'Could not reach the server.');
+    $('input').value = text;
+  } finally {
+    setBusy(false);
+  }
+});
+
+$('new-chat').addEventListener('click', reset);
+reset();
+</script>
+</body>
+</html>

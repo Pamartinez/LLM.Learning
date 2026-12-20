@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Classic rescheduling (no LLM)</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 960px; margin: 2rem auto; padding: 0 1rem; color: #1f2933; }
+  h1 { font-size: 1.4rem; }
+  h2 { font-size: 1.1rem; margin-top: 2rem; }
+  form { display: flex; gap: .5rem; flex-wrap: wrap; align-items: end; }
+  label { display: flex; flex-direction: column; font-size: .85rem; gap: .2rem; }
+  input[type=text], input[type=date] { padding: .4rem .5rem; border: 1px solid #aab; border-radius: 4px; }
+  button { padding: .45rem .9rem; border: 0; border-radius: 4px; background: #2f5d8a; color: #fff; cursor: pointer; }
+  button.danger { background: #b3402f; }
+  button.secondary { background: #6b7785; }
+  button:disabled { opacity: .5; cursor: default; }
+  table { border-collapse: collapse; width: 100%; margin-top: .75rem; font-size: .9rem; }
+  th, td { text-align: left; padding: .4rem .5rem; border-bottom: 1px solid #dde; vertical-align: top; }
+  th { background: #f1f3f6; }
+  .msg { margin-top: .75rem; padding: .6rem .8rem; border-radius: 4px; background: #eef3f8; }
+  .msg.error { background: #fbeae7; }
+  .msg.ok { background: #e6f4ea; }
+  .actions { display: flex; gap: .5rem; margin-top: .75rem; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<h1>Classic rescheduling <small>(no LLM)</small></h1>
+
+<section id="search-section">
+  <h2>1. Find the appointment</h2>
+  <form id="search-form">
+    <label>Customer name <input type="text" id="name" required></label>
+    <label>Date (optional) <input type="date" id="date"></label>
+    <button type="submit">Search</button>
+  </form>
+  <div id="search-result"></div>
+</section>
+
+<section id="cancel-section" class="hidden">
+  <h2>2. Cancelled</h2>
+  <div id="cancel-result"></div>
+</section>
+
+<section id="candidates-section" class="hidden">
+  <h2>3. People who could use the slot</h2>
+  <div id="candidates-result"></div>
+</section>
+
+<section id="contact-section" class="hidden">
+  <h2>4. Contact result</h2>
+  <div id="contact-result"></div>
+</section>
+
+<script>
+const $ = id => document.getElementById(id);
+let freedSlotId = null;
+
+const esc = value => String(value ?? '').replace(/[&<>"']/g,
+  c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+const fmtDate = iso => new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+
+async function api(url, options) {
+  const response = await fetch(url, options);
+  const text = await response.text();
+  let body = null;
+  try { body = text ? JSON.parse(text) : null; } catch { body = text; }
+  return { ok: response.ok, status: response.status, body };
+}
+
+function message(target, text, kind = '') {
+  $(target).innerHTML = `<div class="msg ${kind}">${esc(text)}</div>`;
+}
+
+function show(sectionId) {
+  $(sectionId).classList.remove('hidden');
+}
+
+function hideFrom(...sectionIds) {
+  sectionIds.forEach(id => $(id).classList.add('hidden'));
+}
+
+function table(headers, rows) {
+  const head = headers.map(h => `<th>${esc(h)}</th>`).join('');
+  const body = rows.map(cells => `<tr>${cells.join('')}</tr>`).join('');
+  return `<table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
+}
+
+const cell = value => `<td>${esc(value)}</td>`;
+const rawCell = html => `<td>${html}</td>`;
+
+$('search-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  hideFrom('cancel-section', 'candidates-section', 'contact-section');
+  const params = new URLSearchParams({ customerName: $('name').value });
+  if ($('date').value) params.set('date', $('date').value);
+
+  const { ok, body } = await api(`/api/appointments?${params}`);
+  if (!ok) return message('search-result', 'Search failed.', 'error');
+  if (body.length === 0) return message('search-result', 'No appointments found.');
+
+  const rows = body.map(a => [
+    cell(a.appointmentId), cell(a.customerName), cell(a.artistName),
+    cell(fmtDate(a.start)), cell(`${a.durationMinutes} min`),
+    rawCell(`<button class="danger" data-cancel="${esc(a.appointmentId)}">Cancel</button>`)
+  ]);
+  $('search-result').innerHTML = table(['Id', 'Customer', 'Artist', 'Start', 'Duration', ''], rows);
+});
+
+$('search-result').addEventListener('click', async event => {
+  const id = event.target.dataset.cancel;
+  if (!id || !confirm(`Cancel appointment ${id}?`)) return;
+
+  const { body } = await api(`/api/appointments/${encodeURIComponent(id)}/cancel`, { method: 'POST' });
+  show('cancel-section');
+  hideFrom('candidates-section', 'contact-section');
+
+  const explanations = {
+    NotFound: 'That appointment does not exist.',
+    AlreadyCancelled: 'That appointment was already cancelled.',
+    NotCancellable: `That appointment is ${body?.status} and cannot be cancelled.`
+  };
+  if (body?.result !== 'Cancelled') {
+    return message('cancel-result', explanations[body?.result] ?? 'Cancel failed.', 'error');
+  }
+
+  freedSlotId = body.slot.appointmentId;
+  const slot = body.slot;
+  $('cancel-result').innerHTML =
+    `<div class="msg ok">Cancelled ${esc(slot.appointmentId)}: ${esc(slot.artistName)}, ${esc(fmtDate(slot.start))}, ${slot.durationMinutes} min.</div>` +
+    `<div class="actions"><button id="find-candidates">Find people for this slot</button></div>`;
+});
+
+$('cancel-result').addEventListener('click', async event => {
+  if (event.target.id !== 'find-candidates') return;
+  show('candidates-section');
+  hideFrom('contact-section');
+
+  const { ok, body } = await api(`/api/appointments/${encodeURIComponent(freedSlotId)}/candidates`);
+  if (!ok) return message('candidates-result', 'Could not load candidates.', 'error');
+  if (body.length === 0) return message('candidates-result', 'Nobody fits this slot.');
+
+  const rows = body.map(c => [
+    rawCell(`<input type="checkbox" class="pick" value="${esc(c.candidateId)}">`),
+    cell(c.candidateType), cell(c.customerName), cell(c.phone), cell(c.notes),
+    cell(`${c.durationMinutes} min`), cell(c.waitingSince)
+  ]);
+  $('candidates-result').innerHTML =
+    table(['', 'Type', 'Customer', 'Phone', 'Notes', 'Duration', 'Waiting since'], rows) +
+    `<div class="actions">
+       <button class="secondary" id="select-all">Select all</button>
+       <button id="contact-selected">Contact selected</button>
+     </div>`;
+});
+
+$('candidates-result').addEventListener('click', async event => {
+  const picks = [...document.querySelectorAll('.pick')];
+  if (event.target.id === 'select-all') {
+    picks.forEach(p => p.checked = true);
+    return;
+  }
+  if (event.target.id !== 'contact-selected') return;
+
+  const candidateIds = picks.filter(p => p.checked).map(p => p.value);
+  if (candidateIds.length === 0) return alert('Pick at least one person.');
+
+  const { ok, body } = await api('/api/contacts', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ slotAppointmentId: freedSlotId, candidateIds })
+  });
+  show('contact-section');
+  if (!ok) return message('contact-result', 'Contact failed. Is POST /api/contacts built yet?', 'error');
+
+  const rows = body.map(r => [cell(r.customerName), cell(r.status), cell(r.message)]);
+  $('contact-result').innerHTML = table(['Customer', 'Status', 'Message sent'], rows);
+});
+</script>
+</body>
+</html>

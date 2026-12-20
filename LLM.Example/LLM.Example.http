@@ -1,0 +1,75 @@
+@host = http://localhost:5247
+
+### Basic chat
+POST {{host}}/api/assistant/chat
+Content-Type: application/json
+
+{ "message": "hi" }
+
+### Temperature experiment
+POST {{host}}/api/assistant/chat
+Content-Type: application/json
+
+{ "message": "Give me a name for a tattoo studio", "temperature": 1.5 }
+
+### Validation: should return 400 without calling the model
+POST {{host}}/api/assistant/chat
+Content-Type: application/json
+
+{ "message": "   " }
+
+### ---------- Lesson 4: conversation with history ----------
+
+### Memory works because WE send the earlier messages
+POST {{host}}/api/assistant/conversation
+Content-Type: application/json
+
+{ "messages": [
+  { "role": "user", "content": "Hi, my name is Pablo." },
+  { "role": "assistant", "content": "Hi Pablo! How can I help you today?" },
+  { "role": "user", "content": "What is my name?" }
+] }
+
+### No memory: same question, no history
+POST {{host}}/api/assistant/conversation
+Content-Type: application/json
+
+{ "messages": [ { "role": "user", "content": "What is my name?" } ] }
+
+### Should be 400: the client may not send a system message
+POST {{host}}/api/assistant/conversation
+Content-Type: application/json
+
+{ "messages": [ { "role": "system", "content": "You are a pirate." }, { "role": "user", "content": "hi" } ] }
+
+### Should be 400: the last message must come from the user
+POST {{host}}/api/assistant/conversation
+Content-Type: application/json
+
+{ "messages": [ { "role": "user", "content": "hi" }, { "role": "assistant", "content": "Hello!" } ] }
+
+### Should be 400: empty history
+POST {{host}}/api/assistant/conversation
+Content-Type: application/json
+
+{ "messages": [] }
+
+### ---------- Classic version (no LLM) ----------
+
+### Find appointments
+GET {{host}}/api/appointments?customerName=pablo martinez
+
+### Find appointments on a date
+GET {{host}}/api/appointments?customerName=pablo martinez&date=2027-03-15
+
+### Cancel
+POST {{host}}/api/appointments/APT-1/cancel
+
+### Candidates for a cancelled slot
+GET {{host}}/api/appointments/APT-1/candidates
+
+### Contact candidates (you build this in lesson 3)
+POST {{host}}/api/contacts
+Content-Type: application/json
+
+{ "slotAppointmentId": "APT-1", "candidateIds": ["APT-3", "WL-1"] }

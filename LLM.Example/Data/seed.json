@@ -1,0 +1,51 @@
+{
+  "artists": [
+    { "id": "ART-1", "name": "Leo" },
+    { "id": "ART-2", "name": "Mia" },
+    { "id": "ART-3", "name": "Kai" }
+  ],
+  "customers": [
+    { "id": "CUS-1", "name": "Pablo Martinez", "phone": "555-0101", "notes": "" },
+    { "id": "CUS-2", "name": "Pablo Martín", "phone": "555-0102", "notes": "" },
+    { "id": "CUS-3", "name": "Paula Martinez", "phone": "555-0103", "notes": "" },
+    { "id": "CUS-4", "name": "Sofia Reyes", "phone": "555-0104", "notes": "Happy to move earlier if a slot opens." },
+    { "id": "CUS-5", "name": "Marcus Chen", "phone": "555-0105", "notes": "" },
+    { "id": "CUS-6", "name": "Hannah Brooks", "phone": "555-0106", "notes": "Full back piece, needs long sessions." },
+    { "id": "CUS-7", "name": "Diego Alvarez", "phone": "555-0107", "notes": "" },
+    { "id": "CUS-8", "name": "Priya Nair", "phone": "555-0108", "notes": "" },
+    { "id": "CUS-9", "name": "Tom Walsh", "phone": "555-0109", "notes": "" },
+    { "id": "CUS-10", "name": "Emma Lindqvist", "phone": "555-0110", "notes": "" },
+    { "id": "CUS-11", "name": "Jamal Carter", "phone": "555-0111", "notes": "" },
+    { "id": "CUS-12", "name": "Yuki Tanaka", "phone": "555-0112", "notes": "" },
+    { "id": "CUS-13", "name": "Olivia Grant", "phone": "555-0113", "notes": "Can come on short notice." },
+    { "id": "CUS-14", "name": "Ben Foster", "phone": "555-0114", "notes": "Only weekends." },
+    { "id": "CUS-15", "name": "Lena Hoffmann", "phone": "555-0115", "notes": "" },
+    { "id": "CUS-16", "name": "Ravi Patel", "phone": "555-0116", "notes": "" }
+  ],
+  "appointments": [
+    { "id": "APT-1", "customerId": "CUS-1", "artistId": "ART-1", "start": "2027-03-15T14:00:00", "durationMinutes": 120, "status": "Booked", "bookedOn": "2026-11-02" },
+    { "id": "APT-2", "customerId": "CUS-1", "artistId": "ART-2", "start": "2027-04-02T11:00:00", "durationMinutes": 60, "status": "Booked", "bookedOn": "2026-11-20" },
+
+    { "id": "APT-3", "customerId": "CUS-4", "artistId": "ART-1", "start": "2027-03-29T13:00:00", "durationMinutes": 120, "status": "Booked", "bookedOn": "2026-11-10" },
+    { "id": "APT-4", "customerId": "CUS-5", "artistId": "ART-1", "start": "2027-04-12T16:00:00", "durationMinutes": 60, "status": "Booked", "bookedOn": "2026-11-25" },
+
+    { "id": "APT-5", "customerId": "CUS-6", "artistId": "ART-1", "start": "2027-03-22T12:00:00", "durationMinutes": 180, "status": "Booked", "bookedOn": "2026-10-30" },
+    { "id": "APT-6", "customerId": "CUS-7", "artistId": "ART-2", "start": "2027-03-24T15:00:00", "durationMinutes": 60, "status": "Booked", "bookedOn": "2026-11-14" },
+    { "id": "APT-7", "customerId": "CUS-8", "artistId": "ART-1", "start": "2027-02-08T14:00:00", "durationMinutes": 120, "status": "Booked", "bookedOn": "2026-10-21" },
+    { "id": "APT-8", "customerId": "CUS-9", "artistId": "ART-1", "start": "2027-04-05T10:00:00", "durationMinutes": 120, "status": "Cancelled", "bookedOn": "2026-11-05" },
+
+    { "id": "APT-9", "customerId": "CUS-2", "artistId": "ART-3", "start": "2027-01-14T10:00:00", "durationMinutes": 90, "status": "Booked", "bookedOn": "2026-11-08" },
+    { "id": "APT-10", "customerId": "CUS-3", "artistId": "ART-2", "start": "2027-02-19T13:00:00", "durationMinutes": 120, "status": "Booked", "bookedOn": "2026-11-12" },
+    { "id": "APT-11", "customerId": "CUS-10", "artistId": "ART-3", "start": "2027-01-27T15:00:00", "durationMinutes": 60, "status": "Booked", "bookedOn": "2026-12-01" },
+    { "id": "APT-12", "customerId": "CUS-11", "artistId": "ART-2", "start": "2027-03-03T10:00:00", "durationMinutes": 180, "status": "Booked", "bookedOn": "2026-11-18" },
+    { "id": "APT-13", "customerId": "CUS-12", "artistId": "ART-3", "start": "2027-03-15T14:00:00", "durationMinutes": 120, "status": "Booked", "bookedOn": "2026-11-22" },
+    { "id": "APT-14", "customerId": "CUS-15", "artistId": "ART-3", "start": "2027-04-20T11:00:00", "durationMinutes": 60, "status": "Booked", "bookedOn": "2026-12-03" },
+    { "id": "APT-15", "customerId": "CUS-16", "artistId": "ART-1", "start": "2027-01-18T12:00:00", "durationMinutes": 60, "status": "Booked", "bookedOn": "2026-12-05" }
+  ],
+  "waitlist": [
+    { "id": "WL-1", "customerId": "CUS-13", "artistId": "ART-1", "durationMinutes": 120, "addedOn": "2026-11-28" },
+    { "id": "WL-2", "customerId": "CUS-14", "artistId": "ART-1", "durationMinutes": 60, "addedOn": "2026-12-02" },
+    { "id": "WL-3", "customerId": "CUS-15", "artistId": "ART-2", "durationMinutes": 60, "addedOn": "2026-12-04" },
+    { "id": "WL-4", "customerId": "CUS-6", "artistId": "ART-1", "durationMinutes": 180, "addedOn": "2026-12-06" }
+  ]
+}
